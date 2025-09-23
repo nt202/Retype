@@ -1,8 +1,14 @@
 [package]
-name = "retype"
+name = "Retype"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
 tray-item = "0.10.0"
 tray-icon = "0.21.1"
+
+[package.metadata.bundle.macos]
+name = "Retype"
+identifier = "com.nt202.retype"
+category = "Utility"
+info-plist-path = "Info.plist"

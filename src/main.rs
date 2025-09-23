@@ -4,6 +4,18 @@ use std::thread;
 use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Only show the autostart dialog if not already running in background
+    if std::env::args().count() == 1 { // No arguments passed
+        let enable_autostart = Command::new("osascript")
+            .arg("-e")
+            .arg("display dialog \"Would you like Retype to start automatically when you login?\" buttons {\"No\", \"Yes\"} default button \"Yes\"")
+            .output()?;
+
+        if String::from_utf8_lossy(&enable_autostart.stdout).contains("Yes") {
+            let _ = add_to_login_items();
+        }
+    }
+
     let mut tray = TrayItem::new("Retype", IconSource::Resource(""))?;
 
     tray.add_menu_item("Enter text", move || {
@@ -104,4 +116,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     inner.display();
 
     return Ok(());
+}
+
+fn add_to_login_items() -> Result<(), Box<dyn std::error::Error>> {
+    let app_path = std::env::current_exe()?;
+    let home_dir = std::env::var("HOME")?;
+    let launch_agents_dir = format!("{}/Library/LaunchAgents", home_dir);
+    let plist_path = format!("{}/com.nt202.retype.plist", launch_agents_dir);
+    
+    let plist_content = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.nt202.retype</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{}</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <false/>
+</dict>
+</plist>"#,
+        app_path.display()
+    );
+    
+    std::fs::create_dir_all(&launch_agents_dir)?;
+    std::fs::write(&plist_path, plist_content)?;
+    
+    // Load the launch agent
+    Command::new("launchctl")
+        .arg("load")
+        .arg(&plist_path)
+        .status()?;
+    
+    Ok(())
 }
