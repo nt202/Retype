@@ -1,0 +1,8 @@
+[package]
+name = "retype"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+tray-item = "0.10.0"
+tray-icon = "0.21.1"
