@@ -4,8 +4,12 @@ use std::thread;
 use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Only show the autostart dialog if not already running in background
-    if std::env::args().count() == 1 { // No arguments passed
+    // Check if we're already running by looking for a marker file or process
+    // Simple approach: use a unique argument to distinguish autostart launches
+    let args: Vec<String> = std::env::args().collect();
+    
+    // Only show autostart dialog if this is a manual launch (no --autostart flag)
+    if args.len() == 1 { // Manual launch (no arguments)
         let enable_autostart = Command::new("osascript")
             .arg("-e")
             .arg("display dialog \"Would you like Retype to start automatically when you login?\" buttons {\"No\", \"Yes\"} default button \"Yes\"")
@@ -14,12 +18,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if String::from_utf8_lossy(&enable_autostart.stdout).contains("Yes") {
             let _ = add_to_login_items();
         }
+    } else if args.len() > 1 && args[1] == "--autostart" {
+        // This is an autostart launch, no need for dialog
+        println!("Launched via autostart");
     }
 
     let mut tray = TrayItem::new("Retype", IconSource::Resource(""))?;
 
     tray.add_menu_item("Enter text", move || {
-         let script = r#"
+        let script = r#"
             display dialog "Enter text to retype:" default answer "" with title "Retype App" buttons {"Cancel", "Retype in 5 seconds"} default button "Retype in 5 seconds"
             set theResult to result
             if button returned of theResult is "Retype in 5 seconds" then
@@ -34,20 +41,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .arg(script)
             .output();
 
-        println!("Output: {:?}", output); // Debug output
+        println!("Output: {:?}", output);
 
         let text = match output {
             Ok(output) if output.status.success() => {
                 let result = String::from_utf8_lossy(&output.stdout);
-                println!("Raw output: '{}'", result); // Debug output
+                println!("Raw output: '{}'", result);
                 let text = result.trim();
                 if text.is_empty() {
-                    return; // User cancelled
+                    return;
                 }
                 text.to_string()
             }
             Ok(output) => {
-                println!("Command failed: {:?}", output); // Debug output
+                println!("Command failed: {:?}", output);
                 let _ = Command::new("osascript")
                     .arg("-e")
                     .arg("display dialog \"Failed to get text input (command failed)\" with title \"Error\" buttons {\"OK\"}")
@@ -55,7 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
             Err(e) => {
-                println!("Command error: {:?}", e); // Debug output
+                println!("Command error: {:?}", e);
                 let _ = Command::new("osascript")
                     .arg("-e")
                     .arg(&format!("display dialog \"Failed to execute command: {}\" with title \"Error\" buttons {{\"OK\"}}", e))
@@ -64,19 +71,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         };
 
-        println!("Text to type: '{}'", text); // Debug output
+        println!("Text to type: '{}'", text);
 
-        // Show countdown
         let countdown_result = Command::new("osascript")
             .arg("-e")
             .arg("display dialog \"Place your cursor where you want to type!\\n\\nText will be entered in 5 seconds...\" with title \"Get Ready\" buttons {\"OK\"} giving up after 5")
             .status();
             
-        println!("Countdown result: {:?}", countdown_result); // Debug output
+        println!("Countdown result: {:?}", countdown_result);
 
         thread::sleep(Duration::from_secs(5));
 
-        // Type the text - using a different approach that's more reliable
         let apple_script = format!(
             r#"
             tell application "System Events"
@@ -86,28 +91,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             text.replace("\"", "\\\"")
         );
 
-        println!("AppleScript: {}", apple_script); // Debug output
+        println!("AppleScript: {}", apple_script);
 
         let type_result = Command::new("osascript")
             .arg("-e")
             .arg(&apple_script)
             .status();
             
-        println!("Type result: {:?}", type_result); // Debug output
+        println!("Type result: {:?}", type_result);
 
-        match type_result {
-            Ok(_) => {
-                // let _ = Command::new("osascript")
-                //     .arg("-e")
-                //     .arg("display dialog \"Text typed successfully!\" with title \"Done\" buttons {\"OK\"}")
-                //     .status();
-            }
-            Err(e) => {
-                let _ = Command::new("osascript")
-                    .arg("-e")
-                    .arg(&format!("display dialog \"Error typing text:\\n{}\\n\\nMake sure Accessibility permissions are granted in System Preferences > Security & Privacy > Privacy > Accessibility.\" with title \"Error\" buttons {{\"OK\"}}", e))
-                    .status();
-            }
+        if let Err(e) = type_result {
+            let _ = Command::new("osascript")
+                .arg("-e")
+                .arg(&format!("display dialog \"Error typing text:\\n{}\\n\\nMake sure Accessibility permissions are granted in System Preferences > Security & Privacy > Privacy > Accessibility.\" with title \"Error\" buttons {{\"OK\"}}", e))
+                .status();
         }
     })?;
 
@@ -115,7 +112,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     inner.add_quit_item("Quit");
     inner.display();
 
-    return Ok(());
+    Ok(())
 }
 
 fn add_to_login_items() -> Result<(), Box<dyn std::error::Error>> {
@@ -134,6 +131,7 @@ fn add_to_login_items() -> Result<(), Box<dyn std::error::Error>> {
     <key>ProgramArguments</key>
     <array>
         <string>{}</string>
+        <string>--autostart</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
@@ -147,7 +145,6 @@ fn add_to_login_items() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&launch_agents_dir)?;
     std::fs::write(&plist_path, plist_content)?;
     
-    // Load the launch agent
     Command::new("launchctl")
         .arg("load")
         .arg(&plist_path)
