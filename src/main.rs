@@ -31,7 +31,6 @@ struct RetypeApp {
 
 impl RetypeApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        // A slightly larger default font makes the tiny window easier to use.
         cc.egui_ctx.all_styles_mut(|style| {
             style.text_styles.insert(
                 egui::TextStyle::Body,
@@ -53,17 +52,14 @@ impl RetypeApp {
         }
         let text = self.text.replace("\r\n", "\n").replace('\r', "\n");
 
-        let delay_ms = self.delay_ms.clamp(1, 1000);
+        let delay_ms = self.delay_ms.clamp(1, 2000);
         self.started = true;
 
-        // Get out of the user's way immediately. They have 10 seconds to click
-        // the place where the text should be typed.
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
 
         thread::spawn(move || {
             thread::sleep(WAIT_BEFORE_TYPING);
             let _ = type_text(&text, delay_ms);
-            // No tray, no window, nothing left to interact with.
             std::process::exit(0);
         });
     }
@@ -92,7 +88,6 @@ impl eframe::App for RetypeApp {
                 self.focused_once = true;
             }
 
-            // Belt and braces: char_limit already enforces this for pasted text.
             if self.text.chars().count() > MAX_CHARS {
                 self.text = self.text.chars().take(MAX_CHARS).collect();
             }
@@ -106,7 +101,7 @@ impl eframe::App for RetypeApp {
 
             ui.add_space(6.0);
             ui.label("Задержка после каждого символа:");
-            ui.add(egui::Slider::new(&mut self.delay_ms, 1..=1000).text("мс"));
+            ui.add(egui::Slider::new(&mut self.delay_ms, 1..=2000).text("мс"));
             ui.add_space(6.0);
 
             let can_start = !self.text.trim().is_empty() && !self.started;
@@ -129,8 +124,6 @@ impl eframe::App for RetypeApp {
 }
 
 fn type_text(text: &str, delay_ms: u64) -> std::io::Result<()> {
-    // Text is passed as an argument, so quotes, backslashes, etc. do not need
-    // to be escaped. Newlines and tabs need explicit key codes.
     const SCRIPT: &str = r#"
 on run argv
     set theText to item 1 of argv
