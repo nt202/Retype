@@ -1,9 +1,18 @@
+# Retype
+
+Мини-утилита: вставляешь текст (до 1000 символов), нажимаешь
+«Печатать через 10 секунд» (или Cmd+Enter) — окно сразу скрывается,
+через 10 секунд текст печатается в активное поле, после чего приложение
+закрывается.
+
+Ползунок задаёт задержку после каждого символа: от 1 до 1000 мс
+(по умолчанию 5 мс).
+
+## Сборка
+
 ```
-cargo install cargo-bundle
+cargo install cargo-bundle   # один раз
 cargo bundle --release
 ```
 
-```
-launchctl unload ~/Library/LaunchAgents/com.nt202.retype.plist
-rm ~/Library/LaunchAgents/com.nt202.retype.plist
-```
+Готовое приложение: `target/release/bundle/osx/Retype.app`.

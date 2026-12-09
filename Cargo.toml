@@ -4,8 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-tray-item = "0.10.0"
-tray-icon = "0.21.1"
+eframe = { version = "0.38", default-features = false, features = ["clipboard", "default_fonts", "glow"] }
 
 [package.metadata.bundle.macos]
 name = "Retype"
