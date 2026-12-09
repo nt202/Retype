@@ -1,10 +1,37 @@
 use eframe::egui;
+use std::ffi::c_void;
 use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
 const MAX_CHARS: usize = 1000;
 const WAIT_BEFORE_TYPING: Duration = Duration::from_secs(10);
+
+#[repr(C)]
+struct CGEvent {
+    _private: [u8; 0],
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventCreateKeyboardEvent(
+        source: *const c_void,
+        virtual_key: u16,
+        key_down: bool,
+    ) -> *mut CGEvent;
+    fn CGEventKeyboardSetUnicodeString(
+        event: *mut CGEvent,
+        string_length: usize,
+        unicode_string: *const u16,
+    );
+    fn CGEventPost(tap: u32, event: *mut CGEvent);
+    fn CGPreflightPostEventAccess() -> bool;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFRelease(cf: *const c_void);
+}
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -124,6 +151,64 @@ impl eframe::App for RetypeApp {
 }
 
 fn type_text(text: &str, delay_ms: u64) -> std::io::Result<()> {
+    if unsafe { CGPreflightPostEventAccess() } {
+        type_text_cg(text, delay_ms);
+        Ok(())
+    } else {
+        type_text_osascript(text, delay_ms)
+    }
+}
+
+fn type_text_cg(text: &str, delay_ms: u64) {
+    let delay = Duration::from_millis(delay_ms);
+    let mut first = true;
+    for ch in text.chars() {
+        if !first {
+            thread::sleep(delay);
+        }
+        first = false;
+        match ch {
+            '\n' => post_key(36),
+            '\t' => post_key(48),
+            _ => post_unicode(ch),
+        }
+    }
+}
+
+fn post_key(keycode: u16) {
+    unsafe {
+        let down = CGEventCreateKeyboardEvent(std::ptr::null(), keycode, true);
+        if !down.is_null() {
+            CGEventPost(0, down);
+            CFRelease(down as *const c_void);
+        }
+        let up = CGEventCreateKeyboardEvent(std::ptr::null(), keycode, false);
+        if !up.is_null() {
+            CGEventPost(0, up);
+            CFRelease(up as *const c_void);
+        }
+    }
+}
+
+fn post_unicode(ch: char) {
+    let mut units = [0u16; 2];
+    let len = ch.encode_utf16(&mut units).len();
+    unsafe {
+        let down = CGEventCreateKeyboardEvent(std::ptr::null(), 0, true);
+        if !down.is_null() {
+            CGEventKeyboardSetUnicodeString(down, len, units.as_ptr());
+            CGEventPost(0, down);
+            CFRelease(down as *const c_void);
+        }
+        let up = CGEventCreateKeyboardEvent(std::ptr::null(), 0, false);
+        if !up.is_null() {
+            CGEventPost(0, up);
+            CFRelease(up as *const c_void);
+        }
+    }
+}
+
+fn type_text_osascript(text: &str, delay_ms: u64) -> std::io::Result<()> {
     const SCRIPT: &str = r#"
 on run argv
     set theText to item 1 of argv
